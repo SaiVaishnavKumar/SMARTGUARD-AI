@@ -7,6 +7,23 @@ export const api = axios.create({
   timeout: 30000,
 });
 
+api.interceptors.response.use((response) => {
+  const isApiRequest = response.config.url?.includes('/api/');
+  const contentType = response.headers['content-type'];
+  const isHtmlResponse =
+    (typeof contentType === 'string' && contentType.includes('text/html')) ||
+    (typeof response.data === 'string' && /^\s*<!doctype html/i.test(response.data));
+
+  if (isApiRequest && isHtmlResponse) {
+    return Promise.reject(
+      new Error(
+        'The API returned the website page instead of data. Set VITE_API_BASE_URL to your deployed backend URL in Vercel, then redeploy.',
+      ),
+    );
+  }
+  return response;
+});
+
 api.interceptors.request.use((config) => {
   const token =
     typeof globalThis.localStorage !== 'undefined'
