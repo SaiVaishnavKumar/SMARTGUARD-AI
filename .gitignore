@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+*.db
+*.sqlite3
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Environment & Secrets
+.env
+backend/.env
+frontend/.env
+
+# Generated ML artifacts & uploads (keep directory gitkeep)
+backend/storage/uploads/*
+!backend/storage/uploads/.gitkeep
+models/*.joblib
+!models/.gitkeep
+
+# Logs
+*.log
