@@ -8,7 +8,10 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('smartguard_token');
+  const token =
+    typeof globalThis.localStorage !== 'undefined'
+      ? globalThis.localStorage.getItem('smartguard_token')
+      : null;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }

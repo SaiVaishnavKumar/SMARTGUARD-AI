@@ -73,24 +73,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       email: 'engineer@smartguard.ai',
       password: 'SmartGuard@2026',
     });
-    localStorage.setItem('smartguard_token', res.data.access_token);
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.setItem('smartguard_token', res.data.access_token);
+    }
     setUser(res.data.user);
   }, []);
 
   const logout = useCallback(() => {
-    localStorage.removeItem('smartguard_token');
+    if (typeof globalThis.localStorage !== 'undefined') {
+      globalThis.localStorage.removeItem('smartguard_token');
+    }
     setUser(null);
   }, []);
 
   useEffect(() => {
     refreshEquipment();
     refreshHeaderStatus();
-    const token = localStorage.getItem('smartguard_token');
+    const token =
+      typeof globalThis.localStorage !== 'undefined'
+        ? globalThis.localStorage.getItem('smartguard_token')
+        : null;
     if (token) {
       api
         .get('/api/auth/me')
         .then((r) => setUser(r.data))
-        .catch(() => localStorage.removeItem('smartguard_token'));
+        .catch(() => {
+          if (typeof globalThis.localStorage !== 'undefined') {
+            globalThis.localStorage.removeItem('smartguard_token');
+          }
+        });
     }
     const timer = setInterval(refreshHeaderStatus, 15000);
     return () => clearInterval(timer);

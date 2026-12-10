@@ -1,0 +1,123 @@
+# SMARTGUARD AI
+
+SMARTGUARD AI is a trust-aware predictive-maintenance platform for industrial equipment. It combines sensor trust assessment, machine-learning diagnostics, explainable outputs, maintenance RAG guidance, alert management, and an ESP32-ready device-ingestion boundary.
+
+## Current status
+
+- **Phase I:** complete local software demonstration
+- **Phase II:** device-ready architecture only
+- **Physical hardware:** not claimed or marked connected unless an authenticated device sends telemetry
+
+All generated replay and demo measurements are labelled `DEMO`, `SYNTHETIC`, or `REPLAY`.
+
+## Architecture
+
+- Frontend: React 19, Vite, TypeScript, Tailwind CSS, Recharts, Lucide
+- Backend: FastAPI, Pydantic, SQLAlchemy
+- Database: SQLite for the local quickstart; PostgreSQL for Docker/production
+- ML: NumPy, Pandas, Scikit-learn, Isolation Forest, Random Forest, optional XGBoost
+- Knowledge: local chunk retrieval; optional OpenAI or Gemini provider
+- UI modules: overview, equipment, live monitoring, trust center, diagnostics, datasets, replay, fault injection, copilot, alerts, reports, model registry, and settings
+
+## Local installation
+
+### Backend
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy ..\.env.example ..\.env
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+```
+
+The API is available at `http://127.0.0.1:8000`, with Swagger UI at `http://127.0.0.1:8000/docs`.
+
+### Frontend
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`.
+
+The application seeds three demo assets, synthetic measurements, an approved knowledge base, and baseline trained models on first startup.
+
+### Demo login
+
+- Email: `engineer@smartguard.ai`
+- Password: `SmartGuard@2026`
+
+## Docker
+
+```powershell
+docker compose up --build
+```
+
+Services run on:
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8000`
+- PostgreSQL: `localhost:5432`
+
+## Database setup
+
+Local SQLite data persists in `backend/smartguard_ai.db`. SQLAlchemy creates and seeds the schema automatically on startup.
+
+For PostgreSQL, set `DATABASE_URL` as in `.env.example` before starting the backend. Alembic configuration is included in `backend/alembic.ini`; application startup uses schema creation for the local quickstart.
+
+## Demo workflows
+
+1. Open **Overview** to inspect seeded assets and telemetry.
+2. Use **Equipment** to add assets and configure sensor bounds.
+3. Use **Live Monitoring** or **Dataset Studio** for manual readings and CSV imports.
+4. Use **Replay Lab** to run repeatable synthetic scenarios.
+5. Use **Fault Injection Lab** to test dropout, drift, bias, noise, flatline, and spike detection.
+6. Use **AI Diagnostics** for trust-gated model inference and feature explanations.
+7. Ask **Maintenance Copilot** about the seeded SOPs.
+8. Create and resolve alerts in **Alerts & Logs**.
+9. Run saved-data evaluation in **Reports & Evaluation**.
+
+## CSV imports
+
+Upload a CSV, preview it, map source columns to `temperature`, `vibration`, `rpm`, `current`, `timestamp`, and optional `label`, then import accepted rows. Invalid numeric values, missing required values, and negative RPM values are rejected. The original upload is saved for provenance.
+
+AI4I 2020 imports do not create synthetic vibration values. Only the mapped fields available in the source dataset are populated.
+
+## Machine learning
+
+The Isolation Forest pipeline provides an unsupervised baseline; anomaly scores are not failure probabilities. Random Forest training is used only when suitable labelled records exist. Model artifacts are stored in `models/`, with metadata and evaluation metrics saved in the database.
+
+Train a model from the API:
+
+```text
+POST /api/ml/train
+{
+  "equipment_id": 1,
+  "model_type": "ISOLATION_FOREST",
+  "contamination": 0.1
+}
+```
+
+## Maintenance Copilot
+
+Leave `LLM_PROVIDER=fallback` to use deterministic local passage retrieval. Optional provider keys may enable provider integration, but every answer must remain grounded in retrieved passages and require human review. The assistant never invents specifications, limits, service intervals, or repair actions.
+
+## ESP32 future integration
+
+The `/api/devices/ingest` endpoint validates device identity, shared-secret authentication, sequence numbers, timestamps, and numeric payload fields. The seed includes offline ESP32-ready records only. The seed token is for local demonstration and must be replaced before real deployment.
+
+## Testing
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q
+
+cd ..\frontend
+npm test
+npm run build
+npm run lint
+```

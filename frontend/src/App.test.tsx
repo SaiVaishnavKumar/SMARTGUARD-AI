@@ -56,7 +56,7 @@ describe('SMARTGUARD AI App Shell', () => {
 
   it('renders persistent 13-module sidebar and Phase I banner', async () => {
     render(<App />);
-    expect(await screen.findByText('SMARTGUARD AI')).toBeInTheDocument();
+    expect((await screen.findAllByText('SMARTGUARD AI')).length).toBeGreaterThan(0);
     expect(screen.getByText('Sensor Trust Center')).toBeInTheDocument();
     expect(screen.getByText('Fault Injection Lab')).toBeInTheDocument();
     expect(screen.getByText('Maintenance Copilot')).toBeInTheDocument();
