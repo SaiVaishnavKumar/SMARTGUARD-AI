@@ -27,7 +27,8 @@ import {
   X,
 } from 'lucide-react';
 import { useAppContext } from '../hooks/useAppContext';
-import { StatusBadge } from '../components/ui';
+import { ErrorBanner, StatusBadge } from '../components/ui';
+import { extractErrorMessage } from '../services/api';
 
 export const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -48,6 +49,8 @@ export const NAV_ITEMS = [
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
   const location = useLocation();
   const {
     equipmentList,
@@ -65,6 +68,18 @@ export function MainLayout() {
 
   const currentNav = NAV_ITEMS.find((n) => n.to === location.pathname) || NAV_ITEMS[0];
   const selectedEquipment = equipmentList.find((e) => e.id === selectedEquipmentId) || equipmentList[0];
+
+  const handleDemoLogin = async () => {
+    setLoginLoading(true);
+    setLoginError(null);
+    try {
+      await loginDemo();
+    } catch (err) {
+      setLoginError(extractErrorMessage(err));
+    } finally {
+      setLoginLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -193,7 +208,7 @@ export function MainLayout() {
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="sticky top-0 z-30 h-14 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800/90 px-4 lg:px-6 flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-30 min-h-14 bg-[#0b1220]/95 backdrop-blur border-b border-slate-800/90 px-4 lg:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
@@ -289,16 +304,23 @@ export function MainLayout() {
               </div>
             ) : (
               <button
-                onClick={() => loginDemo().catch(() => undefined)}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-medium text-cyan-300 cursor-pointer"
+                onClick={handleDemoLogin}
+                disabled={loginLoading}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-xs font-medium text-cyan-300 disabled:opacity-60 cursor-pointer"
                 title="Sign in as Lead Reliability Engineer"
               >
                 <LogIn className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Engineer Sign-In</span>
+                <span className="hidden sm:inline">{loginLoading ? 'Signing in...' : 'Engineer Sign-In'}</span>
               </button>
             )}
           </div>
         </header>
+
+        {loginError && (
+          <div className="px-4 lg:px-6 pt-3">
+            <ErrorBanner message={loginError} />
+          </div>
+        )}
 
         {/* Global Phase I Transparency Banner */}
         <div className="bg-[#0b1322] border-b border-slate-800/70 px-4 lg:px-6 py-1.5 text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2">

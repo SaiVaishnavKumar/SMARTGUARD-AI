@@ -24,6 +24,9 @@ export function AlertsLogsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [notesDraft, setNotesDraft] = useState<Record<number, string>>({});
   const [assigneeDraft, setAssigneeDraft] = useState<Record<number, string>>({});
+  const [busyAlertId, setBusyAlertId] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Create alert form
   const [title, setTitle] = useState('');
@@ -33,27 +36,25 @@ export function AlertsLogsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = async () => {
-    try {
-      const qs = statusFilter ? `?status_filter=${statusFilter}` : '';
-      const [aRes, lRes] = await Promise.all([
-        api.get<AlertItem[]>(`/api/alerts${qs}`),
-        api.get<MaintenanceLogItem[]>('/api/maintenance?limit=40'),
-      ]);
-      setAlerts(aRes.data);
-      setLogs(lRes.data);
-    } catch (err) {
-      setError(extractErrorMessage(err));
-    }
+    const qs = statusFilter ? `?status_filter=${statusFilter}` : '';
+    const [aRes, lRes] = await Promise.all([
+      api.get<AlertItem[]>(`/api/alerts${qs}`),
+      api.get<MaintenanceLogItem[]>('/api/maintenance?limit=40'),
+    ]);
+    setAlerts(aRes.data);
+    setLogs(lRes.data);
   };
 
   useEffect(() => {
-    loadAll();
+    loadAll().catch((err) => setError(extractErrorMessage(err)));
   }, [statusFilter]);
 
   const handleCreateAlert = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedEquipmentId) return;
     setError(null);
+    setNotice(null);
+    setCreating(true);
     try {
       await api.post('/api/alerts', {
         equipment_id: selectedEquipmentId,
@@ -66,27 +67,35 @@ export function AlertsLogsPage() {
       setMessage('');
       await loadAll();
       await refreshHeaderStatus();
+      setNotice('Alert created.');
     } catch (err) {
       setError(extractErrorMessage(err));
+    } finally {
+      setCreating(false);
     }
   };
 
-  const handleAck = async (id: number) => {
-    await api.post(`/api/alerts/${id}/acknowledge`, {
-      assigned_to: assigneeDraft[id] || 'Reliability Engineer',
-      maintenance_notes: notesDraft[id] || 'Acknowledged for field inspection.',
-    });
-    await loadAll();
-    await refreshHeaderStatus();
-  };
-
-  const handleResolve = async (id: number) => {
-    await api.post(`/api/alerts/${id}/resolve`, {
-      assigned_to: assigneeDraft[id] || 'Reliability Engineer',
-      maintenance_notes: notesDraft[id] || 'Inspection completed and issue resolved.',
-    });
-    await loadAll();
-    await refreshHeaderStatus();
+  const handleAlertAction = async (id: number, action: 'acknowledge' | 'resolve') => {
+    setError(null);
+    setNotice(null);
+    setBusyAlertId(id);
+    try {
+      await api.post(`/api/alerts/${id}/${action}`, {
+        assigned_to: assigneeDraft[id] || 'Reliability Engineer',
+        maintenance_notes:
+          notesDraft[id] ||
+          (action === 'acknowledge'
+            ? 'Acknowledged for field inspection.'
+            : 'Inspection completed and issue resolved.'),
+      });
+      await loadAll();
+      await refreshHeaderStatus();
+      setNotice(action === 'acknowledge' ? 'Alert acknowledged and assigned.' : 'Alert resolved and maintenance log updated.');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusyAlertId(null);
+    }
   };
 
   const filteredAlerts = alerts.filter(
@@ -114,6 +123,11 @@ export function AlertsLogsPage() {
       </div>
 
       {error && <ErrorBanner message={error} />}
+      {notice && (
+        <div role="status" className="px-4 py-2.5 rounded-lg bg-emerald-950/50 border border-emerald-700/60 text-emerald-200 text-xs">
+          {notice}
+        </div>
+      )}
 
       <Panel title="Create Manual Alert" subtitle="Log an inspection or sensor warning">
         <form onSubmit={handleCreateAlert} className="grid grid-cols-1 md:grid-cols-5 gap-2.5 text-xs">
@@ -131,8 +145,8 @@ export function AlertsLogsPage() {
             <option value="MODEL_WARNING">MODEL_WARNING</option>
           </select>
           <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Details / Evidence" className="bg-[#080d16] border border-slate-700 rounded-lg px-3 py-2" />
-          <button type="submit" className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3 py-2 cursor-pointer">
-            <Plus className="w-3.5 h-3.5" /> Create Alert
+          <button type="submit" disabled={creating || !selectedEquipmentId} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold px-3 py-2 disabled:opacity-60 cursor-pointer">
+            <Plus className="w-3.5 h-3.5" /> {creating ? 'Creating...' : 'Create Alert'}
           </button>
         </form>
       </Panel>
@@ -170,11 +184,11 @@ export function AlertsLogsPage() {
                       className="flex-1 min-w-48 bg-[#080d16] border border-slate-700 rounded px-2.5 py-1.5"
                     />
                     {a.status === 'OPEN' && (
-                      <button onClick={() => handleAck(a.id)} className="px-3 py-1.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-medium cursor-pointer">
-                        Acknowledge
+                      <button disabled={busyAlertId === a.id} onClick={() => handleAlertAction(a.id, 'acknowledge')} className="px-3 py-1.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 font-medium disabled:opacity-60 cursor-pointer">
+                        {busyAlertId === a.id ? 'Saving...' : 'Acknowledge'}
                       </button>
                     )}
-                    <button onClick={() => handleResolve(a.id)} className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-medium cursor-pointer">
+                    <button disabled={busyAlertId === a.id} onClick={() => handleAlertAction(a.id, 'resolve')} className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-200 font-medium disabled:opacity-60 cursor-pointer">
                       <Check className="w-3.5 h-3.5" /> Resolve
                     </button>
                   </div>

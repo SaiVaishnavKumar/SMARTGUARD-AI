@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
+import { api } from './services/api';
 
 vi.mock('./services/api', () => ({
   api: {
@@ -52,6 +53,7 @@ vi.mock('./services/api', () => ({
 describe('SMARTGUARD AI App Shell', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
   it('renders persistent 13-module sidebar and Phase I banner', async () => {
@@ -71,5 +73,51 @@ describe('SMARTGUARD AI App Shell', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Main navigation' })).not.toBeInTheDocument();
+  });
+
+  it('signs in through the API and shows the returned user', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: {
+        access_token: 'test-token',
+        user: { id: 1, email: 'engineer@example.com', full_name: 'Test Engineer', role: 'engineer' },
+      },
+    } as never);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Engineer Sign-In' }));
+
+    expect(await screen.findByText('Test Engineer')).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith('/api/auth/login', {
+      email: 'engineer@smartguard.ai',
+      password: 'SmartGuard@2026',
+    });
+    expect(localStorage.getItem('smartguard_token')).toBe('test-token');
+  });
+
+  it('previews uploaded CSV columns and sample rows', async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: {
+        detected_columns: ['timestamp', 'temp'],
+        total_rows: 1,
+        preview_rows: [{ timestamp: '2025-01-01T00:00:00Z', temp: '25.4' }],
+        suggested_mapping: { temperature: 'temp' },
+      },
+    } as never);
+
+    render(<App />);
+    fireEvent.click(await screen.findByRole('link', { name: 'Dataset Studio' }));
+
+    const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!fileInput) throw new Error('CSV file input was not rendered');
+    fireEvent.change(fileInput, {
+      target: { files: [new File(['timestamp,temp\\n2025-01-01T00:00:00Z,25.4'], 'sample.csv', { type: 'text/csv' })] },
+    });
+
+    expect(await screen.findByText('CSV preview (first 1 rows)')).toBeInTheDocument();
+    expect(screen.getByText('25.4')).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/datasets/preview-csv',
+      expect.any(FormData),
+    );
   });
 });

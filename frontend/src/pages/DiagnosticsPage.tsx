@@ -34,7 +34,7 @@ export function DiagnosticsPage() {
   };
 
   useEffect(() => {
-    loadHistory().catch(() => undefined);
+    loadHistory().catch((err) => setError(extractErrorMessage(err)));
   }, [selectedEquipmentId]);
 
   const handleRun = async () => {

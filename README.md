@@ -118,7 +118,23 @@ POST /api/ml/train
 
 ## Maintenance Copilot
 
-Leave `LLM_PROVIDER=fallback` to use deterministic local passage retrieval. Optional provider keys may enable provider integration, but every answer must remain grounded in retrieved passages and require human review. The assistant never invents specifications, limits, service intervals, or repair actions.
+Leave `LLM_PROVIDER=fallback` to use deterministic local passage retrieval without an external model. To enable generated answers, configure the provider on the **backend host** (not in Vercel's frontend variables), then restart/redeploy the backend:
+
+```env
+LLM_PROVIDER=openai
+OPENAI_API_KEY=your-provider-key
+OPENAI_MODEL=gpt-4o-mini
+```
+
+Or use Gemini:
+
+```env
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your-provider-key
+GEMINI_MODEL=gemini-2.0-flash
+```
+
+The Copilot page reports whether it is using an LLM or local retrieval and surfaces provider failures instead of silently pretending an LLM answered. Check `GET /api/knowledge/status` to see the configured provider state; it never returns API keys. Every answer remains grounded in retrieved passages and requires human review. The assistant does not execute equipment commands or replace qualified maintenance review.
 
 ## ESP32 future integration
 

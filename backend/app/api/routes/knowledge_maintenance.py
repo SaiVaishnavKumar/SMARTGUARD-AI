@@ -8,7 +8,7 @@ from app.api.deps import get_actor_label
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.models.entities import Equipment, KnowledgeDocument, LLMResponse, MaintenanceLog
-from app.rag.engine import ingest_knowledge_document, query_maintenance_copilot
+from app.rag.engine import LLMProviderError, ingest_knowledge_document, query_maintenance_copilot
 from app.schemas.common import MessageResponse
 from app.schemas.rag_maintenance import (
     CopilotQueryRequest,
@@ -21,6 +21,33 @@ from app.services.audit import record_audit
 
 knowledge_router = APIRouter(prefix="/api/knowledge", tags=["Knowledge & Copilot RAG"])
 maintenance_router = APIRouter(prefix="/api/maintenance", tags=["Maintenance Logs"])
+
+
+@knowledge_router.get("/status")
+def get_copilot_status():
+    settings = get_settings()
+    provider = settings.llm_provider.strip().lower()
+    if provider == "openai":
+        configured = bool(settings.openai_api_key)
+        provider_name = "OPENAI"
+    elif provider == "gemini":
+        configured = bool(settings.gemini_api_key)
+        provider_name = "GEMINI"
+    elif provider == "fallback":
+        configured = False
+        provider_name = "LOCAL_RETRIEVAL"
+    else:
+        configured = False
+        provider_name = provider.upper()
+    return {
+        "provider": provider_name,
+        "llm_configured": configured,
+        "mode": (
+            "LLM"
+            if configured
+            else ("LOCAL_RETRIEVAL" if provider == "fallback" else "CONFIGURATION_REQUIRED")
+        ),
+    }
 
 
 @knowledge_router.get("/documents", response_model=list[KnowledgeDocumentRead])
@@ -65,13 +92,16 @@ def query_copilot(
     db: Session = Depends(get_db),
     actor: str = Depends(get_actor_label),
 ):
-    res = query_maintenance_copilot(
-        db=db,
-        query=payload.query,
-        equipment_id=payload.equipment_id,
-        diagnostic_event_id=payload.diagnostic_event_id,
-        top_k=payload.top_k,
-    )
+    try:
+        res = query_maintenance_copilot(
+            db=db,
+            query=payload.query,
+            equipment_id=payload.equipment_id,
+            diagnostic_event_id=payload.diagnostic_event_id,
+            top_k=payload.top_k,
+        )
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     record_audit(
         db,
         actor=actor,

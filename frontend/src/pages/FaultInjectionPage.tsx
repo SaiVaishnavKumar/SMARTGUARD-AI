@@ -27,7 +27,7 @@ export function FaultInjectionPage() {
   };
 
   useEffect(() => {
-    loadExperiments().catch(() => undefined);
+    loadExperiments().catch((err) => setError(extractErrorMessage(err)));
   }, [selectedEquipmentId]);
 
   const handleInject = async () => {
@@ -59,12 +59,19 @@ export function FaultInjectionPage() {
   const handleReset = async () => {
     if (!selectedEquipmentId) return;
     setError(null);
+    setStatusMsg(null);
+    setRunning(true);
     try {
       const res = await api.post(`/api/fault-injection/reset/${selectedEquipmentId}`);
       setStatusMsg(res.data.message);
+      setLatestExp(null);
       await refreshEquipment();
+      await loadExperiments();
+      setLatestExp(null);
     } catch (err) {
       setError(extractErrorMessage(err));
+    } finally {
+      setRunning(false);
     }
   };
 
@@ -87,7 +94,8 @@ export function FaultInjectionPage() {
         </div>
         <button
           onClick={handleReset}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+          disabled={running || !selectedEquipmentId}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 disabled:opacity-60 cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset to Clean Data
@@ -141,7 +149,7 @@ export function FaultInjectionPage() {
             className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold cursor-pointer"
           >
             <Zap className="w-3.5 h-3.5" />
-            {running ? 'Injecting...' : 'Start Injection'}
+            {running ? 'Processing...' : 'Start Injection'}
           </button>
         </div>
       </Panel>
@@ -207,8 +215,17 @@ export function FaultInjectionPage() {
             </thead>
             <tbody className="divide-y divide-slate-800/70">
               {experiments.map((ex) => (
-                <tr key={ex.id} onClick={() => setLatestExp(ex)} className="hover:bg-slate-800/30 cursor-pointer">
-                  <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">{new Date(ex.created_at).toLocaleString()}</td>
+                <tr key={ex.id} className="hover:bg-slate-800/30">
+                  <td className="py-2 pr-3 font-mono text-[11px] text-slate-400">
+                    <button
+                      type="button"
+                      onClick={() => setLatestExp(ex)}
+                      className="text-left hover:text-cyan-300 focus-visible:outline focus-visible:outline-cyan-400"
+                      aria-label={`View ${ex.fault_type} experiment on ${ex.sensor_channel}`}
+                    >
+                      {new Date(ex.created_at).toLocaleString()}
+                    </button>
+                  </td>
                   <td className="py-2 pr-3 font-mono text-cyan-300">{ex.sensor_channel}</td>
                   <td className="py-2 pr-3"><StatusBadge value={ex.fault_type} /></td>
                   <td className="py-2 pr-3 tabular-nums">{ex.trust_before} → {ex.trust_after}</td>

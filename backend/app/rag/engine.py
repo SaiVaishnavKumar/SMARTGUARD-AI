@@ -26,6 +26,10 @@ EMBED_DIM = 192
 MIN_SIMILARITY_THRESHOLD = 0.14
 
 
+class LLMProviderError(RuntimeError):
+    """Raised when a configured LLM provider cannot return a usable response."""
+
+
 def compute_local_embedding(text: str) -> list[float]:
     """Deterministic local feature-hashed word + bigram unit-norm embedding (zero external API required)."""
     tokens = re.findall(r"[a-z0-9_]+", text.lower())
@@ -179,36 +183,86 @@ def retrieve_relevant_chunks(db: Session, query: str, top_k: int = 4) -> list[di
 
 
 def _call_optional_llm(prompt: str) -> Optional[tuple[str, str]]:
-    """Call OpenAI or Gemini ONLY if explicitly configured; returns (provider_mode, text) or None."""
+    """Call a configured provider; return None only when local retrieval is selected."""
     settings = get_settings()
-    if settings.llm_provider == "openai" and settings.openai_api_key:
-        try:
-            resp = httpx.post(
+    provider = settings.llm_provider.strip().lower()
+    if provider == "fallback":
+        return None
+    provider_name = provider.upper()
+
+    system_prompt = (
+        "You are SMARTGUARD AI Maintenance Copilot. Use only the diagnostic evidence and approved excerpts "
+        "provided in the user message. Explain uncertainty, cite excerpt labels when making claims, and never "
+        "invent torque values, service intervals, safety limits, specifications, or repair steps. Never execute "
+        "motor commands. If evidence is insufficient, say so and require a qualified human review."
+    )
+
+    try:
+        if provider == "openai":
+            if not settings.openai_api_key:
+                raise LLMProviderError("OpenAI is selected but OPENAI_API_KEY is not configured on the backend.")
+            response = httpx.post(
                 "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                headers={
+                    "Authorization": f"Bearer {settings.openai_api_key}",
+                    "Content-Type": "application/json",
+                },
                 json={
                     "model": settings.openai_model,
                     "messages": [
-                        {
-                            "role": "system",
-                            "content": (
-                                "You are SMARTGUARD AI Maintenance Copilot. Strictly cite ONLY provided retrieved SOP excerpts. "
-                                "NEVER invent torque values, service intervals, safety limits, or repair steps not in the sources. "
-                                "Never execute motor commands."
-                            ),
-                        },
+                        {"role": "system", "content": system_prompt},
                         {"role": "user", "content": prompt},
                     ],
                     "temperature": 0.1,
                 },
                 timeout=15.0,
             )
-            if resp.status_code == 200:
-                text = resp.json()["choices"][0]["message"]["content"]
-                return "OPENAI", text
-        except Exception:
-            return None
-    return None
+        elif provider == "gemini":
+            if not settings.gemini_api_key:
+                raise LLMProviderError("Gemini is selected but GEMINI_API_KEY is not configured on the backend.")
+            response = httpx.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent",
+                headers={
+                    "x-goog-api-key": settings.gemini_api_key,
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.1},
+                },
+                timeout=15.0,
+            )
+        else:
+            raise LLMProviderError(
+                f"Unsupported LLM_PROVIDER '{settings.llm_provider}'. Choose fallback, openai, or gemini."
+            )
+    except httpx.TimeoutException as exc:
+        raise LLMProviderError(f"{provider_name} request timed out.") from exc
+    except httpx.RequestError as exc:
+        raise LLMProviderError(f"Could not connect to {provider_name}.") from exc
+
+    if response.status_code != 200:
+        raise LLMProviderError(
+            f"{provider_name} returned HTTP {response.status_code}. Check the backend API key, model name, and provider quota."
+        )
+
+    try:
+        body = response.json()
+        if provider_name == "OPENAI":
+            text = body["choices"][0]["message"]["content"]
+        else:
+            text = "".join(
+                part.get("text", "")
+                for part in body["candidates"][0]["content"]["parts"]
+                if isinstance(part.get("text"), str)
+            )
+    except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
+        raise LLMProviderError(f"{provider_name} returned an unrecognized response format.") from exc
+
+    if not isinstance(text, str) or not text.strip():
+        raise LLMProviderError(f"{provider_name} returned an empty response.")
+    return provider_name, text.strip()
 
 
 def query_maintenance_copilot(

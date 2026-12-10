@@ -12,6 +12,8 @@ export function EquipmentPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editingEq, setEditingEq] = useState<Equipment | null>(null);
   const [historyData, setHistoryData] = useState<Record<string, unknown> | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Add equipment form state
   const [code, setCode] = useState('');
@@ -40,7 +42,14 @@ export function EquipmentPage() {
 
   useEffect(() => {
     if (selected) {
-      api.get(`/api/equipment/${selected.id}/history`).then((r) => setHistoryData(r.data)).catch(() => setHistoryData(null));
+      setHistoryData(null);
+      setHistoryLoading(true);
+      setHistoryError(null);
+      api
+        .get(`/api/equipment/${selected.id}/history`)
+        .then((r) => setHistoryData(r.data))
+        .catch((err) => setHistoryError(extractErrorMessage(err)))
+        .finally(() => setHistoryLoading(false));
     }
   }, [selected?.id]);
 
@@ -143,6 +152,8 @@ export function EquipmentPage() {
   };
 
   const handleDeleteEquipment = async (id: number) => {
+    const target = equipmentList.find((eq) => eq.id === id);
+    if (target && !window.confirm(`Delete ${target.equipment_code}? This also removes its associated history.`)) return;
     setError(null);
     try {
       await api.delete(`/api/equipment/${id}`);
@@ -394,7 +405,11 @@ export function EquipmentPage() {
                 title="Equipment History Snapshot"
                 actions={<History className="w-4 h-4 text-slate-400" />}
               >
-                {historyData ? (
+                {historyError ? (
+                  <ErrorBanner message={historyError} />
+                ) : historyLoading ? (
+                  <LoadingState label="Loading equipment history..." />
+                ) : historyData ? (
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <div className="p-3 rounded-lg bg-[#0a111d] border border-slate-800">
                       <div className="text-slate-400">Stored Measurements</div>
@@ -414,7 +429,7 @@ export function EquipmentPage() {
                     </div>
                   </div>
                 ) : (
-                  <LoadingState label="Loading equipment history..." />
+                  <EmptyState title="No history available" description="No stored history was returned for this equipment." />
                 )}
               </Panel>
             </>

@@ -41,6 +41,11 @@ def test_health_and_dashboard_summary(client: TestClient):
     assert data["kpis"]["total_equipment"] >= 3
     assert data["hardware_phase_status"]["physical_hardware_connected"] is False
 
+    copilot_status = client.get("/api/knowledge/status")
+    assert copilot_status.status_code == 200
+    assert copilot_status.json()["mode"] in ("LLM", "LOCAL_RETRIEVAL", "CONFIGURATION_REQUIRED")
+    assert "api_key" not in copilot_status.text.lower()
+
 
 def test_01_add_equipment_and_configure_sensors(client: TestClient):
     payload = {

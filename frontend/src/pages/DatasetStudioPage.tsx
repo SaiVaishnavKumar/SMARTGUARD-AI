@@ -32,6 +32,8 @@ export function DatasetStudioPage() {
   const [publicKind, setPublicKind] = useState<'AI4I_2020' | 'CWRU_BEARING' | 'PADERBORN_BEARING'>('AI4I_2020');
   const [rowLimit, setRowLimit] = useState(100);
   const [loading, setLoading] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadDatasets = async () => {
@@ -40,13 +42,16 @@ export function DatasetStudioPage() {
   };
 
   useEffect(() => {
-    loadDatasets().catch(() => undefined);
+    loadDatasets().catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
   const handlePreview = async (selectedFile: File) => {
     setFile(selectedFile);
+    setPreview(null);
     setImportResult(null);
     setError(null);
+    setNotice(null);
+    setPreviewing(true);
     const fd = new FormData();
     fd.append('file', selectedFile);
     try {
@@ -59,6 +64,8 @@ export function DatasetStudioPage() {
       setMapping(nextMap);
     } catch (err) {
       setError(extractErrorMessage(err));
+    } finally {
+      setPreviewing(false);
     }
   };
 
@@ -66,6 +73,7 @@ export function DatasetStudioPage() {
     if (!file || !selectedEquipmentId) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
     const fd = new FormData();
     fd.append('file', file);
     fd.append('equipment_id', String(selectedEquipmentId));
@@ -76,6 +84,7 @@ export function DatasetStudioPage() {
       setImportResult(res.data);
       await loadDatasets();
       await refreshEquipment();
+      setNotice(`CSV import finished: ${res.data.accepted_count} accepted, ${res.data.rejected_count} rejected.`);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -87,14 +96,16 @@ export function DatasetStudioPage() {
     if (!selectedEquipmentId) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
-      await api.post('/api/datasets/import-public', {
+      const res = await api.post<DatasetItem>('/api/datasets/import-public', {
         dataset_kind: publicKind,
         equipment_id: selectedEquipmentId,
         row_limit: rowLimit,
       });
       await loadDatasets();
       await refreshEquipment();
+      setNotice(`Imported ${res.data.accepted_rows} rows from ${res.data.name}.`);
     } catch (err) {
       setError(extractErrorMessage(err));
     } finally {
@@ -112,6 +123,11 @@ export function DatasetStudioPage() {
       </div>
 
       {error && <ErrorBanner message={error} />}
+      {notice && (
+        <div role="status" className="px-4 py-2.5 rounded-lg bg-emerald-950/50 border border-emerald-700/60 text-emerald-200 text-xs">
+          {notice}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         <Panel title="CSV Upload, Column Mapping & Validation" subtitle="Original CSV file is preserved untouched on import">
@@ -130,6 +146,8 @@ export function DatasetStudioPage() {
                 }}
               />
             </label>
+
+            {previewing && <p className="text-xs text-cyan-300">Uploading and previewing CSV rows...</p>}
 
             {preview && (
               <div className="space-y-3 p-3.5 rounded-xl bg-[#0a111d] border border-slate-800">
@@ -158,6 +176,31 @@ export function DatasetStudioPage() {
                     </div>
                   ))}
                 </div>
+                <div>
+                  <div className="mb-1 text-[11px] font-medium text-slate-300">CSV preview (first {preview.preview_rows.length} rows)</div>
+                  <div className="overflow-x-auto rounded-lg border border-slate-800">
+                    <table className="w-full min-w-max text-left text-[11px]">
+                      <thead className="bg-[#080d16] text-slate-400">
+                        <tr>
+                          {preview.detected_columns.map((column) => (
+                            <th key={column} className="px-2 py-1.5 font-medium">{column}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-800/70">
+                        {preview.preview_rows.map((row, index) => (
+                          <tr key={index}>
+                            {preview.detected_columns.map((column) => (
+                              <td key={column} className="max-w-48 truncate px-2 py-1.5 text-slate-300">
+                                {String(row[column] ?? '')}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
                 <button
                   onClick={handleImportCsv}
                   disabled={loading}
@@ -181,6 +224,31 @@ export function DatasetStudioPage() {
                         Row #{r.row_number}: {r.reasons.join('; ')}
                       </div>
                     ))}
+                  </div>
+                )}
+                {importResult.accepted_preview.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-medium text-slate-300">Accepted record preview</div>
+                    <div className="overflow-x-auto rounded-lg border border-slate-800">
+                      <table className="w-full min-w-max text-left text-[11px]">
+                        <thead className="bg-[#080d16] text-slate-400">
+                          <tr>
+                            {Object.keys(importResult.accepted_preview[0]).map((column) => (
+                              <th key={column} className="px-2 py-1.5 font-medium">{column}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800/70">
+                          {importResult.accepted_preview.map((row, index) => (
+                            <tr key={index}>
+                              {Object.keys(importResult.accepted_preview[0]).map((column) => (
+                                <td key={column} className="px-2 py-1.5 text-slate-300">{String(row[column] ?? '')}</td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 )}
               </div>

@@ -22,7 +22,7 @@ export function ReportsEvaluationPage() {
   };
 
   useEffect(() => {
-    loadReports().catch(() => undefined);
+    loadReports().catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
   const handleRunEvaluation = async () => {
@@ -179,16 +179,17 @@ export function ReportsEvaluationPage() {
           <Panel title="Saved Evaluation History">
             <div className="space-y-2 text-xs">
               {reports.map((r) => (
-                <div
+                <button
+                  type="button"
                   key={r.id}
                   onClick={() => setActiveReport(r)}
-                  className={`p-3 rounded-lg border cursor-pointer flex items-center justify-between ${
+                  className={`w-full text-left p-3 rounded-lg border cursor-pointer flex items-center justify-between gap-3 ${
                     activeReport.id === r.id ? 'bg-[#121d31] border-cyan-500/50' : 'bg-[#0a111d] border-slate-800'
                   }`}
                 >
                   <span className="font-medium text-slate-200">{r.dataset_name}</span>
                   <span className="text-slate-400">{new Date(r.created_at).toLocaleString()}</span>
-                </div>
+                </button>
               ))}
             </div>
           </Panel>

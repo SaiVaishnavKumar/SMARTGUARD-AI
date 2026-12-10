@@ -20,11 +20,14 @@ export function ReplayLabPage() {
   const [stepCount, setStepCount] = useState(0);
   const [stream, setStream] = useState<Measurement[]>([]);
   const [trustStatus, setTrustStatus] = useState<string>('ACCEPTABLE');
+  const [controlBusy, setControlBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    api.get('/api/replay/scenarios').then((r) => setScenarios(r.data.scenarios || [])).catch(() => undefined);
+    api.get('/api/replay/scenarios')
+      .then((r) => setScenarios(r.data.scenarios || []))
+      .catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
   useEffect(() => {
@@ -33,10 +36,10 @@ export function ReplayLabPage() {
       setStatus(r.data.status || 'STOPPED');
       setStepCount(r.data.step || 0);
       setSpeed(r.data.speed_multiplier || 1.0);
-    }).catch(() => undefined);
+    }).catch((err) => setError(extractErrorMessage(err)));
     api.get<Measurement[]>(`/api/measurements?equipment_id=${selectedEquipmentId}&data_source=REPLAY&limit=35`)
       .then((r) => setStream([...r.data].reverse()))
-      .catch(() => undefined);
+      .catch((err) => setError(extractErrorMessage(err)));
   }, [selectedEquipmentId]);
 
   useEffect(() => {
@@ -58,6 +61,7 @@ export function ReplayLabPage() {
           }
         } catch (err) {
           setError(extractErrorMessage(err));
+          setStatus('PAUSED');
         }
       }, intervalMs);
     }
@@ -69,6 +73,7 @@ export function ReplayLabPage() {
   const handleStart = async () => {
     if (!selectedEquipmentId) return;
     setError(null);
+    setControlBusy(true);
     try {
       const res = await api.post('/api/replay/start', {
         equipment_id: selectedEquipmentId,
@@ -83,33 +88,66 @@ export function ReplayLabPage() {
       await refreshEquipment();
     } catch (err) {
       setError(extractErrorMessage(err));
+    } finally {
+      setControlBusy(false);
     }
   };
 
   const handlePause = async () => {
     if (!selectedEquipmentId) return;
-    const res = await api.post(`/api/replay/pause/${selectedEquipmentId}`);
-    setStatus(res.data.status);
+    setError(null);
+    setControlBusy(true);
+    try {
+      const res = await api.post(`/api/replay/pause/${selectedEquipmentId}`);
+      setStatus(res.data.status);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setControlBusy(false);
+    }
   };
 
   const handleResume = async () => {
     if (!selectedEquipmentId) return;
-    const res = await api.post(`/api/replay/resume/${selectedEquipmentId}`);
-    setStatus(res.data.status);
+    setError(null);
+    setControlBusy(true);
+    try {
+      const res = await api.post(`/api/replay/resume/${selectedEquipmentId}`);
+      setStatus(res.data.status);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setControlBusy(false);
+    }
   };
 
   const handleStop = async () => {
     if (!selectedEquipmentId) return;
-    const res = await api.post(`/api/replay/stop/${selectedEquipmentId}`);
-    setStatus(res.data.status);
-    setStepCount(0);
-    await refreshEquipment();
+    setError(null);
+    setControlBusy(true);
+    try {
+      const res = await api.post(`/api/replay/stop/${selectedEquipmentId}`);
+      setStatus(res.data.status);
+      setStepCount(0);
+      await refreshEquipment();
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setControlBusy(false);
+    }
   };
 
   const handleSpeedChange = async (newSpeed: number) => {
-    setSpeed(newSpeed);
-    if (selectedEquipmentId) {
-      await api.post(`/api/replay/speed/${selectedEquipmentId}?speed_multiplier=${newSpeed}`).catch(() => undefined);
+    setError(null);
+    if (!selectedEquipmentId) {
+      setSpeed(newSpeed);
+      return;
+    }
+    try {
+      await api.post(`/api/replay/speed/${selectedEquipmentId}?speed_multiplier=${newSpeed}`);
+      setSpeed(newSpeed);
+    } catch (err) {
+      setError(extractErrorMessage(err));
     }
   };
 
@@ -169,19 +207,19 @@ export function ReplayLabPage() {
           </div>
 
           <div className="lg:col-span-5 flex flex-wrap gap-2">
-            <button onClick={handleStart} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold cursor-pointer">
+            <button disabled={controlBusy || !selectedEquipmentId} onClick={handleStart} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold disabled:opacity-60 cursor-pointer">
               <Play className="w-3.5 h-3.5" /> Start
             </button>
             {status === 'RUNNING' ? (
-              <button onClick={handlePause} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 font-medium cursor-pointer">
+              <button disabled={controlBusy} onClick={handlePause} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-500/20 border border-amber-500/50 text-amber-200 font-medium disabled:opacity-60 cursor-pointer">
                 <Pause className="w-3.5 h-3.5" /> Pause
               </button>
             ) : (
-              <button onClick={handleResume} disabled={status === 'STOPPED'} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-medium disabled:opacity-40 cursor-pointer">
+              <button onClick={handleResume} disabled={controlBusy || status === 'STOPPED'} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-medium disabled:opacity-40 cursor-pointer">
                 <RotateCcw className="w-3.5 h-3.5" /> Resume
               </button>
             )}
-            <button onClick={handleStop} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-200 font-medium cursor-pointer">
+            <button disabled={controlBusy || status === 'STOPPED'} onClick={handleStop} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-500/20 border border-rose-500/50 text-rose-200 font-medium disabled:opacity-40 cursor-pointer">
               <Square className="w-3.5 h-3.5" /> Stop
             </button>
           </div>

@@ -14,27 +14,38 @@ interface KnowledgeDoc {
   created_at: string;
 }
 
+interface CopilotStatus {
+  provider: string;
+  llm_configured: boolean;
+  mode: string;
+}
+
 export function CopilotPage() {
   const { selectedEquipmentId } = useAppContext();
   const [docs, setDocs] = useState<KnowledgeDoc[]>([]);
   const [responses, setResponses] = useState<CopilotResponse[]>([]);
+  const [copilotStatus, setCopilotStatus] = useState<CopilotStatus | null>(null);
   const [query, setQuery] = useState('What inspection checks are recommended for elevated bearing vibration and temperature?');
   const [docTitle, setDocTitle] = useState('');
   const [docFile, setDocFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = async () => {
-    const [dRes, rRes] = await Promise.all([
+    const [dRes, rRes, sRes] = await Promise.all([
       api.get<KnowledgeDoc[]>('/api/knowledge/documents'),
       api.get<CopilotResponse[]>('/api/knowledge/responses?limit=10'),
+      api.get<CopilotStatus>('/api/knowledge/status'),
     ]);
     setDocs(dRes.data);
     setResponses(rRes.data);
+    setCopilotStatus(sRes.data);
   };
 
   useEffect(() => {
-    loadData().catch(() => undefined);
+    loadData().catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
   const handleQuery = async (e: React.FormEvent) => {
@@ -42,6 +53,7 @@ export function CopilotPage() {
     if (!query.trim()) return;
     setLoading(true);
     setError(null);
+    setNotice(null);
     try {
       await api.post<CopilotResponse>('/api/knowledge/query', {
         query: query.trim(),
@@ -60,6 +72,8 @@ export function CopilotPage() {
     e.preventDefault();
     if (!docFile) return;
     setError(null);
+    setNotice(null);
+    setUploading(true);
     const fd = new FormData();
     fd.append('title', docTitle.trim() || docFile.name);
     fd.append('document_type', 'MANUAL_SOP');
@@ -69,14 +83,24 @@ export function CopilotPage() {
       setDocTitle('');
       setDocFile(null);
       await loadData();
+      setNotice('Document indexed and available for grounded Copilot queries.');
     } catch (err) {
       setError(extractErrorMessage(err));
+    } finally {
+      setUploading(false);
     }
   };
 
   const handleApprove = async (id: number) => {
-    await api.post(`/api/knowledge/responses/${id}/approve`);
-    await loadData();
+    setError(null);
+    setNotice(null);
+    try {
+      await api.post(`/api/knowledge/responses/${id}/approve`);
+      await loadData();
+      setNotice('Guidance marked as human-approved.');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
   };
 
   return (
@@ -89,6 +113,11 @@ export function CopilotPage() {
       </div>
 
       {error && <ErrorBanner message={error} />}
+      {notice && (
+        <div role="status" className="px-4 py-2.5 rounded-lg bg-emerald-950/50 border border-emerald-700/60 text-emerald-200 text-xs">
+          {notice}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         {/* Knowledge Base & Upload */}
@@ -109,11 +138,11 @@ export function CopilotPage() {
               />
               <button
                 type="submit"
-                disabled={!docFile}
+                disabled={!docFile || uploading}
                 className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 font-semibold disabled:opacity-40 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Ingest & Index Document
+                {uploading ? 'Indexing document...' : 'Ingest & Index Document'}
               </button>
             </form>
           </Panel>
@@ -137,7 +166,21 @@ export function CopilotPage() {
 
         {/* Copilot Query & Structured Grounded Responses */}
         <div className="xl:col-span-2 space-y-4">
-          <Panel title="Ask Maintenance Copilot" subtitle="Strict guardrails: never invents torque specs, service intervals, or motor commands">
+          <Panel
+            title="Ask Maintenance Copilot"
+            subtitle={
+              copilotStatus?.llm_configured
+                ? `LLM enabled: ${copilotStatus.provider}. Responses are grounded in retrieved sources and require human review.`
+                : 'Local retrieval is active. Configure a backend LLM provider to generate responses; source citations and human review remain required.'
+            }
+          >
+            {!copilotStatus?.llm_configured && (
+              <div className="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/25 p-3 text-[11px] text-amber-200">
+                To enable generated answers, set <code>LLM_PROVIDER=openai</code> and <code>OPENAI_API_KEY</code>, or
+                <code> LLM_PROVIDER=gemini</code> and <code>GEMINI_API_KEY</code>, in the backend environment, then restart it.
+                Never put provider keys in Vercel frontend variables.
+              </div>
+            )}
             <form onSubmit={handleQuery} className="flex gap-2">
               <input
                 value={query}

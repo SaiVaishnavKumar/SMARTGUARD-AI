@@ -38,7 +38,7 @@ export function ModelRegistryPage() {
   };
 
   useEffect(() => {
-    loadAll().catch(() => undefined);
+    loadAll().catch((err) => setError(extractErrorMessage(err)));
   }, []);
 
   const handleTrain = async () => {
@@ -62,8 +62,15 @@ export function ModelRegistryPage() {
   };
 
   const handleActivate = async (id: number) => {
-    await api.post(`/api/models/${id}/activate`);
-    await loadAll();
+    setError(null);
+    setMsg(null);
+    try {
+      await api.post(`/api/models/${id}/activate`);
+      await loadAll();
+      setMsg('Model activated for compatible diagnostics.');
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    }
   };
 
   return (
