@@ -16,7 +16,7 @@ export function StatusBadge({ value }: { value: string }) {
   }
 
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium border tracking-wide ${cls}`}>
+    <span className={`inline-flex max-w-full items-center whitespace-normal [overflow-wrap:anywhere] px-2 py-0.5 rounded-md text-[11px] font-medium border tracking-wide ${cls}`}>
       {value}
     </span>
   );
@@ -38,15 +38,15 @@ export function Panel({
   return (
     <section className={`bg-[#0e1624] border border-slate-800/90 rounded-xl shadow-sm ${className}`}>
       {(title || actions) && (
-        <div className="px-5 py-3.5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
-          <div>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-w-0">
             {title && <h2 className="text-sm font-semibold text-slate-100 tracking-tight">{title}</h2>}
             {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
           </div>
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className="p-5">{children}</div>
+      <div className="p-4 sm:p-5">{children}</div>
     </section>
   );
 }

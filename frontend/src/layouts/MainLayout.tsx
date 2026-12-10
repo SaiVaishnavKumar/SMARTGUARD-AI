@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -24,6 +24,7 @@ import {
   UserCircle2,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { useAppContext } from '../hooks/useAppContext';
 import { StatusBadge } from '../components/ui';
@@ -64,6 +65,22 @@ export function MainLayout() {
 
   const currentNav = NAV_ITEMS.find((n) => n.to === location.pathname) || NAV_ITEMS[0];
   const selectedEquipment = equipmentList.find((e) => e.id === selectedEquipmentId) || equipmentList[0];
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [mobileOpen]);
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#0b1220] border-r border-slate-800/90">
@@ -152,9 +169,24 @@ export function MainLayout() {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-64 h-full">{sidebarContent}</div>
-          <div className="flex-1 bg-black/60" onClick={() => setMobileOpen(false)} />
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <aside
+            id="mobile-navigation"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Main navigation"
+            className="h-full w-64 max-w-[85vw] shrink-0"
+          >
+            {sidebarContent}
+          </aside>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close navigation menu"
+            className="flex min-w-0 flex-1 items-start justify-end bg-black/60 p-4 text-slate-200"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
       )}
 
@@ -165,6 +197,8 @@ export function MainLayout() {
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setMobileOpen(true)}
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation"
               className="lg:hidden p-1.5 rounded-md text-slate-300 hover:bg-slate-800"
               aria-label="Open menu"
             >

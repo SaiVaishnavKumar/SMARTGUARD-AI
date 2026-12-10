@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import App from './App';
 
@@ -61,5 +61,15 @@ describe('SMARTGUARD AI App Shell', () => {
     expect(screen.getByText('Fault Injection Lab')).toBeInTheDocument();
     expect(screen.getByText('Maintenance Copilot')).toBeInTheDocument();
     expect(screen.getByText('PHASE I SOFTWARE DEMONSTRATION')).toBeInTheDocument();
+  });
+
+  it('opens the mobile navigation and closes it with Escape', async () => {
+    render(<App />);
+    const menuButton = await screen.findByRole('button', { name: 'Open menu' });
+    fireEvent.click(menuButton);
+    expect(screen.getByRole('dialog', { name: 'Main navigation' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Main navigation' })).not.toBeInTheDocument();
   });
 });

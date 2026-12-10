@@ -377,12 +377,12 @@ export function OverviewPage() {
               {data.recent_anomalies.map((d) => (
                 <div key={d.id} className="p-3 rounded-lg bg-[#0a111d] border border-slate-800/80 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <Activity className="w-3.5 h-3.5 text-cyan-400" />
                       <StatusBadge value={d.outcome} />
                       <StatusBadge value={d.distinction_category} />
                     </div>
-                    <span className="text-[11px] text-slate-500">{new Date(d.created_at).toLocaleString()}</span>
+                    <span className="text-[11px] text-slate-500 sm:shrink-0">{new Date(d.created_at).toLocaleString()}</span>
                   </div>
                   <p className="text-slate-300 mt-1.5 leading-relaxed">{d.summary}</p>
                 </div>
@@ -398,13 +398,13 @@ export function OverviewPage() {
             <div className="space-y-2.5">
               {data.recent_alerts.map((a) => (
                 <div key={a.id} className="p-3 rounded-lg bg-[#0a111d] border border-slate-800/80 flex items-start justify-between gap-3 text-xs">
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <StatusBadge value={a.severity} />
                       <StatusBadge value={a.category} />
                       <StatusBadge value={a.status} />
                     </div>
-                    <div className="font-medium text-slate-100 mt-1.5">{a.title}</div>
+                    <div className="break-words font-medium text-slate-100 mt-1.5">{a.title}</div>
                     <div className="text-[11px] text-slate-500 mt-0.5">{new Date(a.created_at).toLocaleString()}</div>
                   </div>
                   <Link to="/alerts" className="text-cyan-400 hover:text-cyan-300 shrink-0 font-medium">
