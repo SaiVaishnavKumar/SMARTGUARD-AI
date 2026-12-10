@@ -63,6 +63,20 @@ Services run on:
 - Backend: `http://localhost:8000`
 - PostgreSQL: `localhost:5432`
 
+## Deploying the frontend
+
+The frontend is a Vite single-page application using React Router. Deploy the **`frontend` directory** as the Vercel project root:
+
+1. Import the repository in Vercel.
+2. Set **Root Directory** to `frontend`.
+3. Use the Vite preset. Build command: `npm run build`; output directory: `dist`; install command: `npm install`.
+4. Add `VITE_API_BASE_URL` as an environment variable, set to the public base URL of the deployed FastAPI backend (for example `https://your-api.example.com`). Do not include `/api` at the end.
+5. Redeploy after setting or changing environment variables; Vite embeds this value at build time.
+
+`frontend/vercel.json` and `frontend/netlify.toml` configure SPA fallback so direct visits and refreshes on client-side routes resolve to the app instead of returning a host-level 404.
+
+The frontend deployment alone does **not** host the Python API. Deploy `backend` as a persistent Python web service and connect it to a managed PostgreSQL database. Configure the backend with `DATABASE_URL`, a unique `SECRET_KEY`, and `CORS_ORIGINS` containing the exact public frontend origin (for example `https://your-project.vercel.app`). Use persistent storage for uploaded files, documents, and model artifacts if those features must survive service restarts. Do not use the development credentials or secrets from `.env.example` in production.
+
 ## Database setup
 
 Local SQLite data persists in `backend/smartguard_ai.db`. SQLAlchemy creates and seeds the schema automatically on startup.
